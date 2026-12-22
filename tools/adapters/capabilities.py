@@ -267,17 +267,18 @@ TOOL_NAME_MAPS: dict[str, dict[str, str]] = {
         "Agent": "task",
         "Task": "task",
     },
-    # Verified against the installed agy 1.1.14 binary's own docs
-    # (~/.gemini/antigravity-cli/builtin/skills/{agy-customizations,antigravity_guide}/) plus
-    # empirical `agy plugin validate` probes. Only tool names actually confirmed there are
-    # mapped; Glob/WebFetch/WebSearch/TodoWrite have no confirmed agy-native equivalent and are
-    # intentionally omitted rather than guessed — unmapped names pass through unchanged.
+    # Confirmed against Antigravity's built-in tool declarations (`read_file`,
+    # `edit_file`, `write_file`, `run_command`, `grep_search`, `search_web`,
+    # `ask_question`, `invoke_subagent`). Unmapped Claude tools (`Glob`,
+    # `WebFetch`, `TodoWrite`) pass through unchanged in agent allowlists.
     "antigravity": {
-        "Read": "view_file",
-        "Edit": "replace_file_content",
+        "Read": "read_file",
+        "Edit": "edit_file",
         "Write": "write_file",
         "Bash": "run_command",
         "Grep": "grep_search",
+        "WebSearch": "search_web",
+        "AskUserQuestion": "ask_question",
         "Agent": "invoke_subagent",
         "Task": "invoke_subagent",
     },

@@ -28,6 +28,7 @@ always inlined, never `@{path}`-injected.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from tools.adapters.base import (
@@ -102,6 +103,25 @@ def _antigravity_frontmatter(fm: dict) -> str:
     return "\n".join(lines)
 
 
+_AGY_BODY_REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"~/\.claude/"), "~/.gemini/config/"),
+    (re.compile(r"(?<![A-Za-z0-9_/-])\.claude/"), ".agents/"),
+    (re.compile(r"(?<![A-Za-z0-9_/-])\bCLAUDE\.md\b"), "AGENTS.md"),
+    (re.compile(r"\bTodoWrite\b"), "update_steps"),
+    (re.compile(r"\bAskUserQuestion\b"), "ask_question"),
+    (re.compile(r"\bWebSearch\b"), "search_web"),
+)
+
+
+def _rewrite_for_antigravity(body: str) -> str:
+    """Translate Claude Code-specific config paths and tool names in prose to
+    Antigravity equivalents without mutating URLs."""
+    text = body
+    for pattern, replacement in _AGY_BODY_REWRITES:
+        text = pattern.sub(replacement, text)
+    return text
+
+
 class AntigravityAdapter(HarnessAdapter):
     harness_id = "antigravity"
 
@@ -114,6 +134,14 @@ class AntigravityAdapter(HarnessAdapter):
             self._emit_agent(plugin, agent, result)
         for cmd in plugin.commands:
             self._emit_command(plugin, cmd, result)
+        if (plugin.dir / "hooks" / "hooks.json").is_file():
+            result.warnings.append(
+                f"plugin `{plugin.name}`: Claude Code hooks/hooks.json is not translated for Antigravity"
+            )
+        if (plugin.dir / ".mcp.json").is_file():
+            result.warnings.append(
+                f"plugin `{plugin.name}`: Claude Code .mcp.json is not translated for Antigravity"
+            )
         return result
 
     # ── Internals ──────────────────────────────────────────────────────────
@@ -139,7 +167,7 @@ class AntigravityAdapter(HarnessAdapter):
         fm = dict(skill.frontmatter)
         fm["name"] = skill.name
 
-        content = _antigravity_frontmatter(fm) + "\n\n" + skill.body.rstrip() + "\n"
+        content = _antigravity_frontmatter(fm) + "\n\n" + _rewrite_for_antigravity(skill.body).rstrip() + "\n"
         result.written.append(self.write(rel_dir / "SKILL.md", content))
 
         # Mirror every support file (references/, assets/, scripts/, resources/,
@@ -172,7 +200,7 @@ class AntigravityAdapter(HarnessAdapter):
             fm["tools"] = [agy_map.get(t, t) for t in agent.tools]
         fm["subagent"] = True
 
-        content = _antigravity_frontmatter(fm) + "\n\n" + agent.body.rstrip() + "\n"
+        content = _antigravity_frontmatter(fm) + "\n\n" + _rewrite_for_antigravity(agent.body).rstrip() + "\n"
         result.written.append(self.write(rel, content))
 
     def _emit_command(self, plugin: PluginSource, cmd: CommandSource, result: EmitResult) -> None:

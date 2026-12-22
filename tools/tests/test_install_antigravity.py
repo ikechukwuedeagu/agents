@@ -232,3 +232,45 @@ def test_uninstall_no_op_when_nothing_installed(tmp_path: Path):
 
     assert report.ok
     assert report.removed == 0
+
+
+def test_install_copy_mode_and_uninstall_managed_copy(tmp_path: Path):
+    repo_root = tmp_path / "repo"
+    config_dir = tmp_path / "config"
+    _write_generated_antigravity(repo_root)
+
+    report = install(repo_root=repo_root, config_dir=config_dir, copy_mode=True)
+    assert report.ok
+    assert report.linked == 1
+    installed = config_dir / "plugins" / "demo"
+    assert installed.is_dir() and not installed.is_symlink()
+    assert (installed / "plugin.json").is_file()
+
+    # Re-running copy mode refreshes cleanly without error
+    again = install(repo_root=repo_root, config_dir=config_dir, copy_mode=True)
+    assert again.ok
+
+    # Uninstall removes repo-managed copies cleanly
+    removed = uninstall(repo_root=repo_root, config_dir=config_dir)
+    assert removed.ok
+    assert removed.removed == 1
+    assert not installed.exists()
+
+
+def test_install_plugins_subset_filter(tmp_path: Path):
+    repo_root = tmp_path / "repo"
+    config_dir = tmp_path / "config"
+    _write_generated_antigravity(repo_root)
+    other = repo_root / ".antigravity" / "plugins" / "extra"
+    other.mkdir(parents=True)
+    (other / "plugin.json").write_text('{"name": "extra"}\n')
+
+    report = install(repo_root=repo_root, config_dir=config_dir, copy_mode=True, plugins=["demo"])
+    assert report.ok
+    assert report.linked == 1
+    assert (config_dir / "plugins" / "demo").is_dir()
+    assert not (config_dir / "plugins" / "extra").exists()
+
+    missing = install(repo_root=repo_root, config_dir=config_dir, copy_mode=True, plugins=["nope"])
+    assert not missing.ok
+    assert "nope" in missing.errors[0]

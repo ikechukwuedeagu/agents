@@ -1323,9 +1323,55 @@ class TestAntigravityAdapter:
         assert fm["name"] == "greeter"
         # opus -> pro (agy tier alias, not a concrete gemini/claude model id)
         assert fm["model"] == "pro"
-        # Read, Grep -> view_file, grep_search (confirmed agy tool names)
-        assert fm["tools"] == ["view_file", "grep_search"]
+        # Read, Grep -> read_file, grep_search (confirmed Antigravity tool names)
+        assert fm["tools"] == ["read_file", "grep_search"]
         assert fm["subagent"] == "true"
+
+    def test_rewrites_claude_paths_and_tools_in_skill_body(
+        self, tmp_path: Path, output_root: Path
+    ):
+        from tools.tests.conftest import _make_skill
+
+        plugin_dir = tmp_path / "demo"
+        plugin_dir.mkdir()
+        (plugin_dir / ".claude-plugin").mkdir()
+        (plugin_dir / ".claude-plugin" / "plugin.json").write_text('{"name": "demo"}')
+        skill = _make_skill(
+            plugin_dir,
+            "portable",
+            "name: portable\ndescription: Use when testing portability.",
+            "Edit ~/.claude/settings.json, .claude/hooks.json, and CLAUDE.md. "
+            "Use TodoWrite, AskUserQuestion, and WebSearch.\n",
+        )
+        plugin = PluginSource(
+            name="demo", dir=plugin_dir, plugin_json={"name": "demo"}, skills=[skill]
+        )
+        AntigravityAdapter(output_root=output_root).emit_plugin(plugin)
+
+        body = (
+            output_root / ".antigravity" / "plugins" / "demo" / "skills" / "portable" / "SKILL.md"
+        ).read_text()
+        assert "~/.gemini/config/settings.json" in body
+        assert ".agents/hooks.json" in body
+        assert "AGENTS.md" in body
+        assert "update_steps" in body
+        assert "ask_question" in body
+        assert "search_web" in body
+        assert "~/.claude/" not in body
+        assert "TodoWrite" not in body
+
+    def test_warns_when_source_has_untranslated_hooks(
+        self, tmp_path: Path, output_root: Path
+    ):
+        plugin_dir = tmp_path / "demo"
+        (plugin_dir / ".claude-plugin").mkdir(parents=True)
+        (plugin_dir / ".claude-plugin" / "plugin.json").write_text('{"name": "demo"}')
+        (plugin_dir / "hooks").mkdir()
+        (plugin_dir / "hooks" / "hooks.json").write_text("{}\n")
+        plugin = PluginSource(name="demo", dir=plugin_dir, plugin_json={"name": "demo"})
+
+        result = AntigravityAdapter(output_root=output_root).emit_plugin(plugin)
+        assert any("hooks/hooks.json" in w for w in result.warnings)
 
     def test_agent_omits_tools_when_source_has_no_tools_field(
         self, tmp_path: Path, output_root: Path
